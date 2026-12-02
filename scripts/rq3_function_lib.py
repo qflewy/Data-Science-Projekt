@@ -10,6 +10,11 @@ from scipy.spatial import KDTree
 import numpy as np
 from linearmodels.iv import AbsorbingLS
 
+try:  # notebooks import this file as scripts.rq3_function_lib
+    from scripts.brand_classification import station_type_expr
+except ImportError:  # scripts/ itself is on the path
+    from brand_classification import station_type_expr
+
 
 def show_median_price_heatmap_per_region(
     region_price_path: Path,
@@ -618,9 +623,8 @@ def perform_matched_panel_regression_autobahn_stations(
         .with_columns(
             [
                 pl.col("autobahn").fill_null(0).cast(pl.Int8),
-                pl.col("brand")
-                .map_elements(__classify_brand, return_dtype=pl.Utf8)
-                .alias("brand_category"),
+                # shared brand vs. free definition (same as RQ4)
+                station_type_expr("brand").alias("brand_category"),
             ]
         )
         .filter(
@@ -1205,64 +1209,6 @@ def plot_wilcoxon_results_loolipop(wilcoxon_df: pd.DataFrame):
 
 
 # ---- helper methods ----
-
-
-# classify each brand into one of these categoties:
-# brand, non brand, not defined/unknown.
-# NOTE: this method was written with the help of chatgpt.
-def __classify_brand(brand: str):
-    """This method classifies the brand of a gas station using its name and a
-    predefined list of buzzwords that indicate the brand class of a station.
-
-    The brand classes are "unbranded", "branded" and "not defined/unknown".
-    i: string brand
-    o: string brand_class
-    """
-    # define what to consider as brand station and what as free
-    BRANDS = [
-        "ARAL",
-        "SHELL",
-        "JET",
-        "TOTAL",
-        "TOTAL ENERGIES",
-        "ESSO",
-        "AVIA",
-        "AVIA EXPRESS" "HEM",
-        "HOYER",
-        "ORLEN",
-        "Q1",
-        "STAR",
-        "RAIFFEISEN",
-        "AGIP",
-        "ENI",
-        "OMV",
-        "OIL!",
-        "WESTFALEN",
-    ]
-
-    NON_BRAND_KEYWORDS = [
-        "FREIE",
-        "MARKENFREI",
-        "OHNE MARKE",
-        "UNBRANDED",
-        "NONAME",
-        "NO NAME",
-        "FREIE TANKSTELLE",
-    ]
-
-    if brand is None:
-        return "unbranded"
-    brand = str(brand).strip().upper()
-    brand = " ".join(brand.replace("-", " ").replace("_", " ").split())
-
-    if any(keyword in brand for keyword in BRANDS):
-        return "branded"
-    if brand == "" or brand in ["NULL", "NONE", "NAN", "UNBEKANNT"]:
-        return "unbranded"
-    if any(keyword in brand for keyword in NON_BRAND_KEYWORDS):
-        return "unbranded"
-
-    return "not defined/unknown"
 
 
 # we match each autobahn station with a k-dim tree

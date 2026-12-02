@@ -6,24 +6,11 @@ autobahn_csv = Path("d:/Tankdaten/stations/stations/autobahn_stations.csv")
 prices_dir = Path("d:/Tankdaten/prices_parquet")
 output_dir = Path("d:/Tankdaten/rq_brand_vs_free")
 
-brands = ["ARAL", "SHELL", "JET", "TOTAL", "ESSO", "AVIA", "TOTAL ENERGIES", "HEM", "HOYER", "ORLEN", "Q1", "ORLEN", "STAR", "RAIFFEISEN", "AGIP", "OMV", "OIL!", "WESTFALEN", "ENI"]
+# Brand list, aliases and the classification itself are shared with RQ3 (scripts/brand_classification.py).
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from brand_classification import BRANDS as brands, BRAND_ALIASES as brand_aliasses, classify_stations
 
-# Known brand variants in the data: mapped to their canonical brand name above.
-brand_aliasses: dict[str, str] = {
-    "AVIA SCHMIDT":                    "AVIA",
-    "AVIA XPRESS":                     "AVIA",
-    "AVIA XPRESS AUTOMATENTANKSTELLE": "AVIA",
-    "SHELL BASEDOW":                   "SHELL",
-    "HOYER BEI DODENHOF":              "HOYER",
-    "HOYER TANK-TREFF LINDAU":         "HOYER",
-    "WESTFALEN TANKSTELLE":            "WESTFALEN",
-    "WESTFALEN-TANKSTELLE":            "WESTFALEN",
-    # names used in the station files since 2026 (not present in the old stations.parquet)
-    "TOTALENERGIES":                   "TOTAL",
-    "TOTALENERGIES AUTOHOF":           "TOTAL",
-    "TOTALENERGIES TRUCKSTOP":         "TOTAL",
-    "AGIP ENI":                        "AGIP",
-}
 
 def load_and_classify_stations(parquet_path: Path, brands, autobahn_csv: Path) -> pl.DataFrame:
     """
@@ -43,31 +30,10 @@ def _classify(df: pl.DataFrame, brands, autobahn_csv: Path) -> pl.DataFrame:
     autobahn_uuids = pl.read_csv(autobahn_csv, columns=["uuid"])["uuid"]
     df = df.filter(~pl.col("uuid").is_in(autobahn_uuids))
 
-    # Normalize: fold to uppercase
-    df = df.with_columns(
-        pl.col("brand")
-        .str.strip_chars()
-        .str.to_uppercase()
-        .alias("brand_normalized")
-    )
-
-    # Apply aliases: e.g. "AVIA XPRESS" → "AVIA"
-    df = df.with_columns(
-        pl.col("brand_normalized")
-        .replace(brand_aliasses)
-        .alias("brand_normalized")
-    )
-
-    # Classify: exact match against brands list → "brand_station", everything else → "free_station"
-    df = df.with_columns(
-        pl.when(
-            pl.col("brand_normalized").is_not_null()
-            & pl.col("brand_normalized").is_in(brands)
-        )
-        .then(pl.lit("brand_station"))
-        .otherwise(pl.lit("free_station"))
-        .alias("station_type")
-    )
+    # Normalize (trim, uppercase, aliases) and classify: exact match against the brand list
+    # -> "brand_station", everything else -> "free_station". `brands` is kept as a parameter
+    # for backwards compatibility, the shared list in brand_classification.py is used.
+    df = classify_stations(df, "brand")
 
     return df.select(["uuid", "brand_normalized", "station_type"])
 
