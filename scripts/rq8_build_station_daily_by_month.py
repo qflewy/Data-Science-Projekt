@@ -5,7 +5,7 @@ import polars as pl
 # modified from build_station_daily_last_by_month.py to calculate mean and
 # median instead of last price. Modified with the help of Copilot.
 def build_station_daily_by_month(
-    data_root, derived_root, start_year, end_year
+    data_root, derived_root, start_year=2014, end_year=2026, parquet_dir=None
 ) -> None:
     """Generate daily mean/median price files for each station by month.
 
@@ -21,6 +21,9 @@ def build_station_daily_by_month(
         First year (inclusive) to process. Defaults to 2014.
     end_year : int, optional
         Last year (inclusive) to process. Defaults to 2026.
+    parquet_dir : Path | str, optional
+        If given, read the monthly parquet files "{parquet_dir}/{year}/{year}-{month}.parquet"
+        (created by convert_prices_csv_to_parquet.py) instead of the CSVs.
     """
     DATA_ROOT = Path(data_root)
     DERIVED_ROOT = Path(derived_root)
@@ -39,6 +42,13 @@ def build_station_daily_by_month(
         for month in range(1, 13):
             mm = f"{month:02d}"
             in_glob = str(IN_YEAR_DIR / mm / "*-prices.csv")
+            # alternative input: the monthly parquet files of
+            # convert_prices_csv_to_parquet.py (same rows as the CSVs).
+            in_parquet = (
+                Path(parquet_dir) / str(YEAR) / f"{YEAR}-{mm}.parquet"
+                if parquet_dir is not None
+                else None
+            )
             out_file = OUT_YEAR_DIR / f"{YEAR}-{mm}.parquet"
 
             # Skip if file already exists (also helps to restart script if it
@@ -49,11 +59,19 @@ def build_station_daily_by_month(
 
             print(f"[{YEAR}-{mm}] reading:", in_glob)
 
-            lf = pl.scan_csv(
-                in_glob,
-                infer_schema_length=0,
-                ignore_errors=True,
-            )
+            if in_parquet is not None:
+                if not in_parquet.exists():
+                    print(f"[{YEAR}-{mm}] no parquet file -> skip")
+                    continue
+                lf = pl.scan_parquet(in_parquet).with_columns(
+                    pl.col("date").cast(pl.Utf8)
+                )
+            else:
+                lf = pl.scan_csv(
+                    in_glob,
+                    infer_schema_length=0,
+                    ignore_errors=True,
+                )
 
             try:
                 _ = lf.collect_schema()
