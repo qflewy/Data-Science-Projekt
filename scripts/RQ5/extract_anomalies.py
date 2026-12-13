@@ -8,9 +8,9 @@ def extract_anomalies_from_parquet(year: int = None, month: int = None, base_pat
         - Diesel Price >= E10 Price
     """
     if not base_path:
-        base_path = "D:/Tankdaten/prices_parquet"
+        base_path = "/home/marvin/tankerkoenig-data/prices_parquet/2026"
     if not output_dir:
-        output_dir = "D:/Tankdaten/anomalies"
+        output_dir = "/home/marvin/tankerkoenig-data/anomalies/2026"
     
     year_path = Path(base_path) / str(year)
     output_path = Path(output_dir)
@@ -38,6 +38,8 @@ def extract_anomalies_from_parquet(year: int = None, month: int = None, base_pat
             anomalies = df.filter(
                 pl.col("diesel").is_not_null() & # Filtered for stations who have both Diesel and E10
                 pl.col("e10").is_not_null() &
+                (pl.col("diesel") > 0) &  # a price of 0 means the fuel is not offered, otherwise every station without E10 counts as anomaly
+                (pl.col("e10") > 0) &
                 (
                     (pl.col("diesel") == pl.col("e10")) |
                     (pl.col("diesel") > pl.col("e10"))
@@ -77,8 +79,8 @@ def extract_anomalies_from_parquet(year: int = None, month: int = None, base_pat
 
 
 if __name__ == "__main__":
-    parquet_base = "D:/Tankdaten/prices_parquet"
-    output = "D:/Tankdaten/anomalies"
+    parquet_base = "/home/marvin/tankerkoenig-data/prices_parquet"
+    output = "/home/marvin/tankerkoenig-data/anomalies/2026"
 #    for year in range(2023, 2027):
        #extract_anomalies_from_parquet(year=year, base_path=parquet_base, output_dir=output)
-    extract_anomalies_from_parquet(year=2022, base_path=parquet_base, output_dir=output)
+    extract_anomalies_from_parquet(year=2026, base_path=parquet_base, output_dir=output)
