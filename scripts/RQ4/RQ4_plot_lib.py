@@ -226,8 +226,9 @@ def period_means_from_monthly(df_monthly, group_col, rule_month=4):
 
 def plot_avg_premium_per_brand_periods(avg_old, per_brand_monthly, free_monthly, fuel="e10_mean", rule_month=4):
     """
-    Grouped bar chart: average premium per brand vs. free stations for 2014-2025 (avg_old,
-    columns brand_normalized + difference_ct) next to the two 2026 periods (before / after the 12 PM rule).
+    Bar chart of the average premium per brand vs. free stations for 2014-2025 (avg_old,
+    columns brand_normalized + difference_ct), like plot_avg_premium_per_brand; the two 2026 periods
+    (before / after the 12 PM rule) are shown as markers on top of the bars.
     For 2026 the premium is computed per month (brand vs. free in the same month) and then averaged.
     Sorted like the original chart (by the 2014-2025 premium).
     """
@@ -242,22 +243,29 @@ def plot_avg_premium_per_brand_periods(avg_old, per_brand_monthly, free_monthly,
         .group_by(["brand_normalized", "period"])
         .agg(pl.col("difference_ct").mean())
     )
-    old = avg_old.select(["brand_normalized", pl.lit("2014-2025 (avg)").alias("period"), "difference_ct"])
     order = avg_old.sort("difference_ct", descending=True)["brand_normalized"].to_list()
-    combined = pl.concat([old, new.filter(pl.col("brand_normalized").is_in(order))])
+    old = {r["brand_normalized"]: r["difference_ct"] for r in avg_old.to_dicts()}
+    periods = {(r["brand_normalized"], r["period"]): r["difference_ct"] for r in new.to_dicts()}
 
-    fig = px.bar(
-        pd.DataFrame(combined.to_dicts()),
-        x="brand_normalized",
-        y="difference_ct",
-        color="period",
-        barmode="group",
-        category_orders={"brand_normalized": order, "period": ["2014-2025 (avg)", "2026 Jan-Mar", "2026 Apr-Oct"]},
-        color_discrete_map={"2014-2025 (avg)": "steelblue", "2026 Jan-Mar": "#b4b3ad", "2026 Apr-Oct": "red"},
-        title=f"{fuel_labels[fuel]}: Brand vs. Free Station Average (red: since the 12 PM rule)",
-        labels={"difference_ct": "Additional charge vs. free stations (ct/L)", "brand_normalized": "Brand", "period": "Period"},
+    # same bar chart as plot_avg_premium_per_brand (2014-2025), 2026 only as markers on top
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        x=order, y=[old[b] for b in order], name="2014-2025 (avg)", marker_color="steelblue",
+        hovertemplate="%{x}: %{y:+.2f} ct/L",
+    ))
+    for period, color, symbol in [("2026 Jan-Mar", "#7f7f7f", "circle"), ("2026 Apr-Oct", "red", "diamond")]:
+        fig.add_trace(go.Scatter(
+            x=order, y=[periods.get((b, period)) for b in order], name=period, mode="markers",
+            marker=dict(color=color, symbol=symbol, size=10, line=dict(color="white", width=1)),
+            hovertemplate="%{x}: %{y:+.2f} ct/L",
+        ))
+    fig.update_layout(
+        title=f"{fuel_labels[fuel]}: Brand vs. Free Station Average (markers: 2026 before / since the 12 PM rule)",
+        xaxis_title="Brand",
+        yaxis_title="Additional charge vs. free stations (ct/L)",
+        height=500, width=1100, template="plotly_white",
+        legend=dict(yanchor="top", y=0.98, xanchor="right", x=0.99),
     )
-    fig.update_layout(height=500, width=1100, template="plotly_white")
     fig.add_hline(y=0, line_color="black", line_width=1)
     return fig, new
 
